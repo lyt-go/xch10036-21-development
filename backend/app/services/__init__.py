@@ -22,6 +22,8 @@ from app.services.expansion_joint import ExpansionJointService
 from app.services.crack_monitor import CrackMonitorService
 from app.services.ai_model_config import AiModelConfigService
 from app.services.report_generate import ReportGenerateService
+from app.services.work_order import WorkOrderService
+from app.services.repair_intake import RepairIntakeService
 
 SERVICES: dict[str, BaseModuleService] = {
     "bridge_register": BridgeRegisterService(),
@@ -44,7 +46,12 @@ SERVICES: dict[str, BaseModuleService] = {
     "crack_monitor": CrackMonitorService(),
     "ai_model_config": AiModelConfigService(),
     "report_generate": ReportGenerateService(),
+    "work_order": WorkOrderService(),
 }
+
+# 维修接审单是流程型模块（非通用 CRUD），由专用路由 repair_intake 接管，
+# 不注册进通用资源路由的 SERVICES 表。
+REPAIR_INTAKE_SERVICE = RepairIntakeService()
 
 
 def service_for(module: str) -> BaseModuleService | None:

@@ -71,6 +71,15 @@
             >
               {{ expandedRow === row.id ? '收起' : '查看关联' }}
             </button>
+            <button
+              v-if="meta.key === 'defect_record'"
+              class="link"
+              type="button"
+              :data-testid="`intake-entry-${row.id}`"
+              @click="toggleIntake(row)"
+            >
+              {{ intakeRowId === row.id ? '收起接审办理' : '维修接审办理' }}
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -80,6 +89,13 @@
         </tr>
       </tbody>
     </table></div>
+
+    <!-- 病害记录：同桥同构件候补检索与维修接审办理 -->
+    <RepairIntakePanel
+      v-if="meta.key === 'defect_record' && intakeRow"
+      :key="String(intakeRow.id)"
+      :defect="intakeRow"
+    />
 
     <!-- 跨模块关联面板 -->
     <div v-if="expandedRow && crossRefs" class="cross-ref-panel" data-testid="cross-ref-panel">
@@ -143,6 +159,7 @@ import {
   runAction as applyAction,
   fetchCrossRefs,
 } from '@/api/backend-service'
+import RepairIntakePanel from '@/components/RepairIntakePanel.vue'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
@@ -157,6 +174,8 @@ const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 
 const expandedRow = ref<number | null>(null)
+const intakeRowId = ref<number | null>(null)
+const intakeRow = ref<EntryRow | null>(null)
 const crossRefs = ref<{
   entry: Record<string, unknown>
   refs: { outgoing: Array<{ module: string; id: number; ref_type: string; summary: string | null }>; incoming: Array<{ module: string; id: number; ref_type: string; summary: string | null }> }
@@ -177,6 +196,16 @@ async function toggleRefs(row: EntryRow) {
   } catch (e) {
     errorMessage.value = e instanceof Error ? e.message : '关联信息加载失败'
   }
+}
+
+function toggleIntake(row: EntryRow) {
+  if (intakeRowId.value === row.id) {
+    intakeRowId.value = null
+    intakeRow.value = null
+    return
+  }
+  intakeRowId.value = Number(row.id)
+  intakeRow.value = row
 }
 
 const stats = computed(() => [

@@ -11,11 +11,14 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/views/RepairIntakeView.vue   维修接审专用清单页
+│   ├── src/components/RepairIntakePanel.vue  病害页内嵌的接审办理面板
+│   ├── src/data/modules.ts              业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/repair_intake.py  维修接审流程专用接口（request_id 幂等）
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
@@ -58,6 +61,8 @@ npm run dev
 | 巡检任务 | `inspection_task` | 巡检任务 | 任务编号、对应桥梁、巡检类型 |
 | 病害记录 | `defect_record` | 病害记录 | 病害编号、对应桥梁、病害类型 |
 | 维修方案 | `repair_plan` | 维修方案 | 方案编号、对应病害、维修工艺 |
+| 施工单 | `work_order` | 候补施工单 | 施工单编号、桥梁名称、构件位置、维修工序、材料批号、批号状态 |
+| 维修接审 | `repair_intake` | 维修接审单（流程型） | 接审单编号、病害编号、施工单编号、材料资格、分阶段事件 |
 | 荷载试验 | `load_test` | 试验记录 | 试验编号、对应桥梁、试验类型 |
 | 腐蚀监测 | `corrosion_monitor` | 腐蚀记录 | 记录编号、对应桥梁、检测部位 |
 | 索力监测 | `cable_force` | 索力记录 | 记录编号、对应桥梁、拉索编号 |
@@ -77,3 +82,35 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 维修接审流程（病害 → 候补施工单 → 接审 → 材料/施工闭环）
+
+入口在「病害记录」列表的「维修接审办理」，全量清单在「维修接审」页（`/repair-intake`）。
+
+1. **同桥同构件候补检索**：`GET /api/repair-intake/candidates/{defect_id}` 只返回
+   桥梁名称与构件位置都一致的候补施工单；邻桥同编号（如别桥的 `R-2`）、同桥异构件施工单
+   进入 `excluded` 并给出排除原因，不参与受理。
+2. **出具维修接审单**：工长点选候补（如西台裂缝的 `R-2`）后
+   `POST /api/repair-intake`，接审来由（病害、桥梁、构件、施工单编号、工序）随即锁定，
+   单据进入「维修待审清单」；未被工长点选的候补（如 `R-3`）不能替代已选的 `R-2`，
+   后台换单请求会被 `replace-order` 显式拒绝。
+3. **领取接审**：复核员从待审清单 `POST /{id}/claim` 领取，领取后离开待审清单，不可重复领取。
+4. **材料验收与更正**：`material-acceptance` 遇失效批号会驳回并保留原接审来由；
+   送检人只能用 `supplement-evidence` 补传**相同工序**的新批号证据，
+   复核员再通过 `reverify` 做后来补核。材料更正先到接审人还是病害工长，都不改变原接审来由。
+5. **施工准备与发料**：材料资格待核时工长仍可 `preparation` 领取准备工序（实际材料不取用）、
+   `site-check` 领取与原范围一致的现场校核，或用 `next-reviewer` 确认下一位复核责任；
+   只有「有效工序 + 合格材料批号」双确定并实际批准后，`issue-material` 才发放实际施工材料。
+6. **施工能否继续**：`GET /{id}/construction-status` 直接回显可否继续、阻塞项与各阶段事件，
+   供病害页直接检查这次施工。
+
+### 幂等与阶段可分辨
+
+- 所有写接口都要求 `request_id`；同一 `request_id` 重试返回原结果（`idempotent: true`），
+  不重复建单、不重复发料、不追加事件，审核响应中断后可安全重试。
+- 事件按「原接审 / 施工准备 / 实际批准 / 后来补核 / 施工实施」五个阶段留痕，
+  原接审、实际批准、后来补核在时间线上彼此可分辨。
+- `repair_intake` 是流程型模块，不挂通用 CRUD 资源路由；其专用路由在
+  `app/routers/__init__.py` 中排在通用 `resource` 路由之前，避免被 `/api/{module}` 抢先匹配。
+- 跨模块写（如补核后回写施工单批号/状态）在独立事务中完成，因为写事务内读取的他模块数据
+  是 JSON 快照副本，直接修改不会落库。

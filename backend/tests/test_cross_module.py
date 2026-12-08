@@ -39,6 +39,7 @@ from app.services.wind_monitor import WindMonitorService
 from app.services.expansion_joint import ExpansionJointService
 from app.services.crack_monitor import CrackMonitorService
 from app.services.ai_model_config import AiModelConfigService
+from app.services.work_order import WorkOrderService
 
 
 # ===== 跨模块数据流断言 =====
@@ -319,16 +320,16 @@ class TestStoreOperations:
     """测试 Store 的基础 CRUD 和跨模块数据操作。"""
 
     def test_module_names(self):
-        """应该有 20 个模块。"""
+        """应该有 22 个模块（新增施工单、维修接审单）。"""
         names = store.module_names()
-        assert len(names) == 20, f"预期 20 个模块, got {len(names)}"
+        assert len(names) == 22, f"预期 22 个模块, got {len(names)}"
 
     def test_overview(self):
         """运营概览应有正确的统计。"""
         overview = store.overview()
         assert "cards" in overview
         assert "modules" in overview
-        assert len(overview["modules"]) == 20
+        assert len(overview["modules"]) == 22
 
     def test_cross_ref_creation_and_query(self):
         """跨模块引用添加和查询。"""
@@ -359,7 +360,7 @@ class TestStoreOperations:
 # ===== 领域服务完整性测试 =====
 
 class TestDomainServiceIntegrity:
-    """验证所有 20 个领域服务的完整性。"""
+    """验证所有 21 个通用领域服务的完整性（流程型维修接审单另有专用测试）。"""
 
     ALL_SERVICES = [
         ("bridge_register", BridgeRegisterService, "已建档"),
@@ -382,6 +383,7 @@ class TestDomainServiceIntegrity:
         ("crack_monitor", CrackMonitorService, "已测量"),
         ("ai_model_config", AiModelConfigService, "待训练"),
         ("report_generate", ReportGenerateService, "编制中"),
+        ("work_order", WorkOrderService, "候补可用"),
     ]
 
     @pytest.mark.parametrize("module_key,svc_cls,default_status", ALL_SERVICES)
